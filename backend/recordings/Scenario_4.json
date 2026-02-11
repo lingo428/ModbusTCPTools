@@ -1,0 +1,146 @@
+[
+  {
+    "timestamp": 181,
+    "type": "holding",
+    "address": 2,
+    "value": 51
+  },
+  {
+    "timestamp": 181,
+    "type": "holding",
+    "address": 5,
+    "value": 49366
+  },
+  {
+    "timestamp": 1369,
+    "type": "holding",
+    "address": 2,
+    "value": 52
+  },
+  {
+    "timestamp": 1507,
+    "type": "holding",
+    "address": 5,
+    "value": 22783
+  },
+  {
+    "timestamp": 2114,
+    "type": "holding",
+    "address": 2,
+    "value": 53
+  },
+  {
+    "timestamp": 2529,
+    "type": "holding",
+    "address": 5,
+    "value": 2284
+  },
+  {
+    "timestamp": 3134,
+    "type": "holding",
+    "address": 2,
+    "value": 54
+  },
+  {
+    "timestamp": 3536,
+    "type": "holding",
+    "address": 5,
+    "value": 10876
+  },
+  {
+    "timestamp": 4140,
+    "type": "holding",
+    "address": 2,
+    "value": 55
+  },
+  {
+    "timestamp": 4542,
+    "type": "holding",
+    "address": 5,
+    "value": 38358
+  },
+  {
+    "timestamp": 5146,
+    "type": "holding",
+    "address": 2,
+    "value": 56
+  },
+  {
+    "timestamp": 5559,
+    "type": "holding",
+    "address": 5,
+    "value": 34673
+  },
+  {
+    "timestamp": 6188,
+    "type": "holding",
+    "address": 2,
+    "value": 57
+  },
+  {
+    "timestamp": 6589,
+    "type": "holding",
+    "address": 5,
+    "value": 32086
+  },
+  {
+    "timestamp": 7206,
+    "type": "holding",
+    "address": 2,
+    "value": 58
+  },
+  {
+    "timestamp": 7415,
+    "type": "holding",
+    "address": 5,
+    "value": 24967
+  },
+  {
+    "timestamp": 8236,
+    "type": "holding",
+    "address": 2,
+    "value": 59
+  },
+  {
+    "timestamp": 8438,
+    "type": "holding",
+    "address": 5,
+    "value": 30531
+  },
+  {
+    "timestamp": 9269,
+    "type": "holding",
+    "address": 2,
+    "value": 60
+  },
+  {
+    "timestamp": 9470,
+    "type": "holding",
+    "address": 5,
+    "value": 18346
+  },
+  {
+    "timestamp": 10295,
+    "type": "holding",
+    "address": 2,
+    "value": 61
+  },
+  {
+    "timestamp": 10537,
+    "type": "holding",
+    "address": 5,
+    "value": 60417
+  },
+  {
+    "timestamp": 11151,
+    "type": "holding",
+    "address": 2,
+    "value": 62
+  },
+  {
+    "timestamp": 11636,
+    "type": "holding",
+    "address": 5,
+    "value": 31285
+  }
+]

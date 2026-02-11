@@ -1,0 +1,326 @@
+[
+  {
+    "timestamp": 22166,
+    "type": "holding",
+    "address": 0,
+    "value": 47852
+  },
+  {
+    "timestamp": 23205,
+    "type": "holding",
+    "address": 0,
+    "value": 57465
+  },
+  {
+    "timestamp": 24209,
+    "type": "holding",
+    "address": 0,
+    "value": 34559
+  },
+  {
+    "timestamp": 25232,
+    "type": "holding",
+    "address": 0,
+    "value": 54638
+  },
+  {
+    "timestamp": 26245,
+    "type": "holding",
+    "address": 0,
+    "value": 58911
+  },
+  {
+    "timestamp": 27262,
+    "type": "holding",
+    "address": 0,
+    "value": 53384
+  },
+  {
+    "timestamp": 28283,
+    "type": "holding",
+    "address": 0,
+    "value": 16393
+  },
+  {
+    "timestamp": 29110,
+    "type": "holding",
+    "address": 0,
+    "value": 47834
+  },
+  {
+    "timestamp": 30129,
+    "type": "holding",
+    "address": 0,
+    "value": 39927
+  },
+  {
+    "timestamp": 31138,
+    "type": "holding",
+    "address": 0,
+    "value": 34068
+  },
+  {
+    "timestamp": 32146,
+    "type": "holding",
+    "address": 0,
+    "value": 29969
+  },
+  {
+    "timestamp": 33165,
+    "type": "holding",
+    "address": 0,
+    "value": 16848
+  },
+  {
+    "timestamp": 34174,
+    "type": "holding",
+    "address": 0,
+    "value": 4556
+  },
+  {
+    "timestamp": 35205,
+    "type": "holding",
+    "address": 0,
+    "value": 14089
+  },
+  {
+    "timestamp": 36211,
+    "type": "holding",
+    "address": 0,
+    "value": 25463
+  },
+  {
+    "timestamp": 37224,
+    "type": "holding",
+    "address": 0,
+    "value": 53998
+  },
+  {
+    "timestamp": 38264,
+    "type": "holding",
+    "address": 0,
+    "value": 20974
+  },
+  {
+    "timestamp": 39295,
+    "type": "holding",
+    "address": 0,
+    "value": 16275
+  },
+  {
+    "timestamp": 40308,
+    "type": "holding",
+    "address": 0,
+    "value": 18235
+  },
+  {
+    "timestamp": 41328,
+    "type": "holding",
+    "address": 0,
+    "value": 42857
+  },
+  {
+    "timestamp": 42338,
+    "type": "holding",
+    "address": 0,
+    "value": 4683
+  },
+  {
+    "timestamp": 43345,
+    "type": "holding",
+    "address": 0,
+    "value": 466
+  },
+  {
+    "timestamp": 44353,
+    "type": "holding",
+    "address": 0,
+    "value": 29824
+  },
+  {
+    "timestamp": 803,
+    "type": "holding",
+    "address": 12,
+    "value": 1792
+  },
+  {
+    "timestamp": 1840,
+    "type": "holding",
+    "address": 12,
+    "value": 1046
+  },
+  {
+    "timestamp": 2644,
+    "type": "holding",
+    "address": 12,
+    "value": 222
+  },
+  {
+    "timestamp": 3672,
+    "type": "holding",
+    "address": 12,
+    "value": 1150
+  },
+  {
+    "timestamp": 4688,
+    "type": "holding",
+    "address": 12,
+    "value": 499
+  },
+  {
+    "timestamp": 5744,
+    "type": "holding",
+    "address": 12,
+    "value": 303
+  },
+  {
+    "timestamp": 6776,
+    "type": "holding",
+    "address": 12,
+    "value": 1448
+  },
+  {
+    "timestamp": 31,
+    "type": "holding",
+    "address": 2,
+    "value": 15
+  },
+  {
+    "timestamp": 231,
+    "type": "holding",
+    "address": 5,
+    "value": 53267
+  },
+  {
+    "timestamp": 1038,
+    "type": "holding",
+    "address": 2,
+    "value": 16
+  },
+  {
+    "timestamp": 1241,
+    "type": "holding",
+    "address": 5,
+    "value": 20438
+  },
+  {
+    "timestamp": 2076,
+    "type": "holding",
+    "address": 2,
+    "value": 17
+  },
+  {
+    "timestamp": 2290,
+    "type": "holding",
+    "address": 5,
+    "value": 27158
+  },
+  {
+    "timestamp": 3125,
+    "type": "holding",
+    "address": 2,
+    "value": 18
+  },
+  {
+    "timestamp": 3327,
+    "type": "holding",
+    "address": 5,
+    "value": 6501
+  },
+  {
+    "timestamp": 4128,
+    "type": "holding",
+    "address": 2,
+    "value": 19
+  },
+  {
+    "timestamp": 4329,
+    "type": "holding",
+    "address": 5,
+    "value": 47143
+  },
+  {
+    "timestamp": 5135,
+    "type": "holding",
+    "address": 2,
+    "value": 20
+  },
+  {
+    "timestamp": 5337,
+    "type": "holding",
+    "address": 5,
+    "value": 28464
+  },
+  {
+    "timestamp": 6147,
+    "type": "holding",
+    "address": 2,
+    "value": 21
+  },
+  {
+    "timestamp": 6346,
+    "type": "holding",
+    "address": 5,
+    "value": 44916
+  },
+  {
+    "timestamp": 7154,
+    "type": "holding",
+    "address": 2,
+    "value": 22
+  },
+  {
+    "timestamp": 7356,
+    "type": "holding",
+    "address": 5,
+    "value": 37620
+  },
+  {
+    "timestamp": 8172,
+    "type": "holding",
+    "address": 2,
+    "value": 23
+  },
+  {
+    "timestamp": 8377,
+    "type": "holding",
+    "address": 5,
+    "value": 1406
+  },
+  {
+    "timestamp": 9186,
+    "type": "holding",
+    "address": 2,
+    "value": 24
+  },
+  {
+    "timestamp": 9387,
+    "type": "holding",
+    "address": 5,
+    "value": 45571
+  },
+  {
+    "timestamp": 10192,
+    "type": "holding",
+    "address": 2,
+    "value": 25
+  },
+  {
+    "timestamp": 10407,
+    "type": "holding",
+    "address": 5,
+    "value": 63594
+  },
+  {
+    "timestamp": 11215,
+    "type": "holding",
+    "address": 2,
+    "value": 26
+  },
+  {
+    "timestamp": 11415,
+    "type": "holding",
+    "address": 5,
+    "value": 52638
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "name": "modbus-tcp-tools-backend",
+  "version": "1.0.0",
+  "description": "ModbusTCP 工具箱后端服务",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "keywords": [
+    "modbus",
+    "tcp",
+    "plc",
+    "simulator"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.13.2",
+    "body-parser": "^2.2.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "jsmodbus": "^4.0.10",
+    "socket.io": "^4.8.1"
+  }
+}
