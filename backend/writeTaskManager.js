@@ -29,6 +29,7 @@ let pidIdCounter = 1;
 
 // 主循环定时器
 let mainLoopTimer = null;
+let isMainLoopRunning = false;
 const MAIN_LOOP_INTERVAL = 10; // 10ms 主循环
 
 // ============== 初始化 ==============
@@ -314,36 +315,42 @@ function getPIDControllers() {
 function startMainLoop() {
     if (mainLoopTimer) return;
     mainLoopTimer = setInterval(async () => {
+        if (isMainLoopRunning) return;
         if (!connectionState.isConnected || !client) return;
 
-        const now = Date.now();
+        isMainLoopRunning = true;
+        try {
+            const now = Date.now();
 
-        // 处理写入任务
-        for (const task of tasks.values()) {
-            if (!task.isRunning) continue;
-            if (now - task.lastWriteTime < task.interval) continue;
+            // 处理写入任务
+            for (const task of tasks.values()) {
+                if (!task.isRunning) continue;
+                if (now - task.lastWriteTime < task.interval) continue;
 
-            try {
-                const value = calculateTaskValue(task, now);
-                await writeValue(task.address, value, task.dataType);
-                task.currentValue = value;
-                task.lastWriteTime = now;
-                emitTaskUpdate(task);
-            } catch (err) {
-                addLog('ERROR', `任务[${task.id}]写入失败: ${err.message}`);
+                try {
+                    const value = calculateTaskValue(task, now);
+                    await writeValue(task.address, value, task.dataType);
+                    task.currentValue = value;
+                    task.lastWriteTime = now;
+                    emitTaskUpdate(task);
+                } catch (err) {
+                    addLog('ERROR', `任务[${task.id}]写入失败: ${err.message}`);
+                }
             }
-        }
 
-        // 处理 PID 控制器
-        for (const controller of pidControllers.values()) {
-            if (!controller.isRunning) continue;
-            if (now - controller.lastSampleTime < controller.sampleTime) continue;
+            // 处理 PID 控制器
+            for (const controller of pidControllers.values()) {
+                if (!controller.isRunning) continue;
+                if (now - controller.lastSampleTime < controller.sampleTime) continue;
 
-            try {
-                await processPIDController(controller, now);
-            } catch (err) {
-                addLog('ERROR', `PID[${controller.name}]处理失败: ${err.message}`);
+                try {
+                    await processPIDController(controller, now);
+                } catch (err) {
+                    addLog('ERROR', `PID[${controller.name}]处理失败: ${err.message}`);
+                }
             }
+        } finally {
+            isMainLoopRunning = false;
         }
     }, MAIN_LOOP_INTERVAL);
 }
@@ -406,48 +413,58 @@ function calculateTaskValue(task, now) {
 }
 
 // ============== PID 处理 ==============
-async function processPIDController(controller, now) {
-    // 读取反馈值 (PV)
-    const pvData = await client.readHoldingRegisters(controller.feedbackAddress, 1);
-    const pv = pvData.response.body.values[0];
-    // controller.lastPV = pv; // 移到计算完成后更新
+function calculatePidStep(controller, pv, now) {
+    const dt = (now - controller.lastSampleTime) / 1000; // 秒
+    if (dt <= 0) {
+        return null;
+    }
 
     // 计算误差
     const error = controller.setpoint - pv;
-    const dt = (now - controller.lastSampleTime) / 1000; // 秒
 
     // P项
-    const P = controller.kp * error;
+    const pTerm = controller.kp * error;
 
-    // I项 (带抗饱和)
-    controller.integral += error * dt;
-    // 积分限幅
-    const integralMax = (controller.outputMax - controller.outputMin) / (controller.ki || 1);
-    controller.integral = Math.max(-integralMax, Math.min(integralMax, controller.integral));
-    const I = controller.ki * controller.integral;
+    // I项 (带抗饱和；ki 为 0 时不累加积分，避免后续开启 ki 时突跳)
+    let iTerm = 0;
+    if (controller.ki !== 0) {
+        controller.integral += error * dt;
+        const integralMax = Math.abs((controller.outputMax - controller.outputMin) / controller.ki);
+        controller.integral = Math.max(-integralMax, Math.min(integralMax, controller.integral));
+        iTerm = controller.ki * controller.integral;
+    }
 
-    // D项 (基于PV变化,避免设定值突变引起的微分冲击)
-    // 注意: lastPV 必须是上一次循环的 PV，而不是刚刚更新的 PV
-    // 这里的 controller.lastPV 在函数开始时已经被更新为当前 PV 了，这是不正确的逻辑顺序
-    // 我们需要修改 processPIDController 的逻辑顺序
+    // D项 (基于 PV 变化，避免设定值突变引起的微分冲击)
     const dPV = (pv - (controller.prevPV !== undefined ? controller.prevPV : pv)) / dt;
-    const D = -controller.kd * dPV; // 负号因为是基于PV
+    const dTerm = -controller.kd * dPV;
 
-    // 更新历史 PV 用于下次计算
+    // 更新历史 PV 与当前 PV
     controller.prevPV = pv;
+    controller.lastPV = pv;
 
-    // 计算输出
-    let output = P + I + D;
-
-    // 输出限幅
+    // 计算并限幅输出
+    let output = pTerm + iTerm + dTerm;
     output = Math.max(controller.outputMin, Math.min(controller.outputMax, output));
-
-    // 写入输出
-    await writeValue(controller.outputAddress, output, 'UInt16');
 
     controller.lastOutput = output;
     controller.lastError = error;
     controller.lastSampleTime = now;
+
+    return output;
+}
+
+async function processPIDController(controller, now) {
+    // 读取反馈值 (PV)
+    const pvData = await client.readHoldingRegisters(controller.feedbackAddress, 1);
+    const pv = pvData.response.body.values[0];
+
+    const output = calculatePidStep(controller, pv, now);
+    if (output === null) {
+        return;
+    }
+
+    // 写入输出
+    await writeValue(controller.outputAddress, output, 'UInt16');
 
     emitPIDUpdate(controller);
 }
@@ -538,5 +555,9 @@ module.exports = {
     stopPIDController,
     getPIDControllers,
     // 日志
-    getLogs
+    getLogs,
+    // 计算辅助函数（便于单元测试）
+    calculateTaskValue,
+    calculatePidStep,
+    stopMainLoop
 };

@@ -16,11 +16,14 @@ const logs = ref([]);
 const logContainer = ref(null);
 
 const tabs = [
-  { id: 'holding', label: 'Holding Registers' },
-  { id: 'coils', label: 'Coils' },
+  { id: 'holding', label: 'Holding Registers (4xxxx)', isBit: false, writable: true },
+  { id: 'input', label: 'Input Registers (3xxxx)', isBit: false, writable: false },
+  { id: 'coils', label: 'Coils (0xxxx)', isBit: true, writable: true },
+  { id: 'discrete', label: 'Discrete Inputs (1xxxx)', isBit: true, writable: false },
 ];
 
-const dataTypes = ['UInt16', 'Int32', 'Float32'];
+const currentTabMeta = computed(() => tabs.find(t => t.id === activeTab.value) || tabs[0]);
+const dataTypes = ['UInt16', 'Int16', 'Int32', 'Float32'];
 
 const currentRegisters = computed(() => {
   return state.registers[activeTab.value] || {};
@@ -44,9 +47,22 @@ function toFloat32(high, low) {
 const sortedRegisters = computed(() => {
   const regs = currentRegisters.value;
   const addresses = Object.keys(regs).map(Number).sort((a, b) => a - b);
+  const isBitTab = currentTabMeta.value.isBit;
   
-  return addresses.map((addr, idx) => {
+  return addresses.map((addr) => {
     const val = regs[addr];
+    if (isBitTab) {
+      const bitOn = Boolean(val);
+      return {
+        address: addr,
+        value: bitOn ? 'ON (1)' : 'OFF (0)',
+        hex: bitOn ? '0x0001' : '0x0000',
+        bin: bitOn ? '1' : '0',
+        int16: bitOn ? 1 : 0,
+        float32: '-'
+      };
+    }
+
     const nextVal = regs[addr + 1]; // For Float32 calculation
     
     return {
@@ -61,8 +77,13 @@ const sortedRegisters = computed(() => {
 });
 
 async function writeData() {
+  if (!currentTabMeta.value.writable) {
+    alert('当前寄存器区为只读区，无法写入');
+    return;
+  }
   try {
-    await api.writeRegister(activeTab.value, writeAddress.value, writeValue.value, writeType.value);
+    const valToWrite = currentTabMeta.value.isBit ? Boolean(writeValue.value) : writeValue.value;
+    await api.writeRegister(activeTab.value, writeAddress.value, valToWrite, writeType.value);
   } catch (e) {
     alert('Write failed: ' + e.message);
   }
@@ -70,8 +91,10 @@ async function writeData() {
 
 async function updatePolling() {
   try {
-    await api.setPollingRanges([{ start: pollingStart.value, count: pollingCount.value }], pollingInterval.value);
-    // alert('Reading data...'); // Optional: Remove alert for smoother UX or use toast
+    await api.setPollingRanges(
+      [{ type: activeTab.value, start: pollingStart.value, count: pollingCount.value }],
+      pollingInterval.value
+    );
   } catch (e) {
     alert('Failed to read: ' + e.message);
   }
@@ -151,7 +174,7 @@ onUnmounted(() => {
             </div>
             <div class="input-group">
               <label>Length</label>
-              <input v-model.number="pollingCount" type="number" max="125" style="width: 80px">
+              <input v-model.number="pollingCount" type="number" :max="currentTabMeta.isBit ? 2000 : 125" style="width: 80px">
             </div>
             <div class="input-group">
               <label>Interval (ms)</label>
@@ -179,7 +202,7 @@ onUnmounted(() => {
               <label>Val</label>
               <input v-model.number="writeValue" type="number" step="any" style="width: 100px">
             </div>
-            <button class="btn" @click="writeData" :disabled="!state.isConnected">Write</button>
+            <button class="btn" @click="writeData" :disabled="!state.isConnected || !currentTabMeta.writable">Write</button>
           </div>
         </div>
       </div>

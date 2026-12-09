@@ -25,8 +25,10 @@ function init() {
     if (!fs.existsSync(LOCAL_DATA_DIR)) {
         fs.mkdirSync(LOCAL_DATA_DIR, { recursive: true });
     }
-    // 检测 IoTDB 是否可用
-    checkIoTDBAvailability();
+    // 检测 IoTDB 是否可用（测试环境跳过外网/本地端口探测）
+    if (process.env.NODE_ENV !== 'test') {
+        checkIoTDBAvailability();
+    }
 }
 
 async function checkIoTDBAvailability() {
@@ -130,8 +132,6 @@ function deleteLocalScenario(scenarioName) {
 
 // 内存中的录制缓存 (用于本地文件模式)
 const recordingBuffers = new Map();
-// 打开的文件描述符缓存 (避免反复 open/close)
-const openFileDescriptors = new Map();
 
 async function insertData(scenarioName, timestamp, type, address, value) {
     if (iotdbAvailable) {
@@ -267,7 +267,7 @@ async function deleteScenario(scenarioName) {
         try {
             const safeScenario = scenarioName.replace(/[^a-zA-Z0-9_]/g, '_');
             const deviceId = `${STORAGE_GROUP}.${safeScenario}`;
-            await executeNonQuery(`DELETE STORAGE GROUP ${deviceId}`);
+            await executeNonQuery(`DELETE TIMESERIES ${deviceId}.*`);
         } catch (e) {
             console.error('Failed to delete from IoTDB:', e.message);
         }

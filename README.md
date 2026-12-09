@@ -113,6 +113,7 @@ cp .env.example .env
 | `IOTDB_STORAGE_GROUP` | `root.modbus_simulation`            | IoTDB 存储组       |
 | `PLC_DEFAULT_PORT`    | `502`                               | PLC 模拟器默认端口 |
 | `REGISTER_SIZE`       | `10000`                             | 寄存器大小         |
+| `CORS_ORIGIN`         | `*`                                 | 允许的跨域来源     |
 
 ### 3. 启动服务
 
@@ -213,17 +214,19 @@ npm run dev
 | ------ | ---------------------------- | ---------------------- |
 | GET    | `/api/writer/status`         | 获取写入器状态         |
 | POST   | `/api/writer/connect`        | 建立写入连接           |
-| POST   | `/api/writer/tasks`          | 创建写入任务           |
-| DELETE | `/api/writer/tasks/:id`      | 删除写入任务           |
+| GET    | `/api/writer/tasks`          | 获取所有写入任务       |
+| POST   | `/api/writer/task`           | 创建单个写入任务       |
+| POST   | `/api/writer/tasks/batch`    | 批量创建写入任务       |
+| DELETE | `/api/writer/task/:id`       | 删除写入任务           |
 
 ### 网络管理
 
-| 方法   | 路径                              | 说明                   |
-| ------ | --------------------------------- | ---------------------- |
-| GET    | `/api/network/interfaces`         | 获取本机网络接口       |
-| POST   | `/api/network/add-ip`             | 添加 IP 地址           |
-| GET    | `/api/network/loopback/status`    | Loopback 适配器状态    |
-| POST   | `/api/network/loopback/install`   | 安装 Loopback 适配器   |
+| 方法   | 路径                              | 说明                                 |
+| ------ | --------------------------------- | ------------------------------------ |
+| GET    | `/api/network/interfaces`         | 获取本机网络接口                     |
+| POST   | `/api/network/add-ip`             | 添加 IP 地址（仅限本机 localhost）   |
+| GET    | `/api/network/loopback/status`    | Loopback 适配器状态                  |
+| POST   | `/api/network/loopback/install`   | 安装 Loopback 适配器（仅限本机）     |
 
 ---
 

@@ -15,6 +15,10 @@ let connectedClients = [];
 
 // 寄存器存储 - 按真实PLC规格模拟内存区域
 const REGISTER_SIZE = parseInt(process.env.REGISTER_SIZE) || 10000;
+const MAX_READ_BITS = 2000;
+const MAX_READ_REGISTERS = 125;
+const MAX_WRITE_COILS = 1968;
+const MAX_WRITE_REGISTERS = 123;
 const registers = {
     // 0xxxx 区: 线圈 (Coils) - 可读可写，布尔值
     coils: new Array(REGISTER_SIZE).fill(false),           // FC01, FC05, FC15
@@ -66,17 +70,18 @@ function setRegister(type, address, value, dataType = 'UInt16') {
         if (dataType === 'UInt16' || dataType === 'Int16') {
             registers[type][address] = value & 0xFFFF;
             addLog('WRITE', `Set ${type}[${address}] = ${value} (${dataType})`);
-        } else if (dataType === 'Int32') {
-            // Int32 占用2个寄存器 (Big Endian: 高位在前)
+        } else if (dataType === 'Int32' || dataType === 'UInt32' || dataType === 'Float32') {
+            if (address + 1 >= REGISTER_SIZE) {
+                throw new Error(`Invalid register address: ${dataType} requires 2 contiguous registers`);
+            }
             const buf = Buffer.alloc(4);
-            buf.writeInt32BE(value, 0);
-            registers[type][address] = buf.readUInt16BE(0);       // 高位
-            registers[type][address + 1] = buf.readUInt16BE(2);   // 低位
-            addLog('WRITE', `Set ${type}[${address}-${address + 1}] = ${value} (${dataType}) → [${registers[type][address]}, ${registers[type][address + 1]}]`);
-        } else if (dataType === 'Float32') {
-            // Float32 占用2个寄存器 (Big Endian: 高位在前)
-            const buf = Buffer.alloc(4);
-            buf.writeFloatBE(value, 0);
+            if (dataType === 'Int32') {
+                buf.writeInt32BE(Math.trunc(value), 0);
+            } else if (dataType === 'UInt32') {
+                buf.writeUInt32BE(Math.trunc(value) >>> 0, 0);
+            } else {
+                buf.writeFloatBE(value, 0);
+            }
             registers[type][address] = buf.readUInt16BE(0);       // 高位
             registers[type][address + 1] = buf.readUInt16BE(2);   // 低位
             addLog('WRITE', `Set ${type}[${address}-${address + 1}] = ${value} (${dataType}) → [${registers[type][address]}, ${registers[type][address + 1]}]`);
@@ -85,7 +90,7 @@ function setRegister(type, address, value, dataType = 'UInt16') {
 
     // 通知前端刷新 - 对于32位类型需要刷新两个寄存器
     if (io) {
-        const count = (dataType === 'Int32' || dataType === 'Float32') ? 2 : 1;
+        const count = (dataType === 'Int32' || dataType === 'UInt32' || dataType === 'Float32') ? 2 : 1;
         io.emit('plc_register_update', { type, address, value, dataType, count });
     }
 }
@@ -191,12 +196,21 @@ function handleModbusRequest(data, clientInfo) {
 }
 
 function handleReadBits(data, type, transactionId, unitId) {
+    const fc = type === 'coils' ? 0x01 : 0x02;
+    if (data.length < 12) {
+        return createExceptionResponse(transactionId, unitId, fc, 0x03);
+    }
+
     const startAddress = data.readUInt16BE(8);
     const quantity = data.readUInt16BE(10);
 
+    if (quantity < 1 || quantity > MAX_READ_BITS) {
+        return createExceptionResponse(transactionId, unitId, fc, 0x03);
+    }
+
     // 越界检查
     if (startAddress + quantity > REGISTER_SIZE) {
-        return createExceptionResponse(transactionId, unitId, type === 'coils' ? 0x01 : 0x02, 0x02);
+        return createExceptionResponse(transactionId, unitId, fc, 0x02);
     }
 
     const bits = registers[type].slice(startAddress, startAddress + quantity);
@@ -209,16 +223,25 @@ function handleReadBits(data, type, transactionId, unitId) {
         }
     }
 
-    return createResponse(transactionId, unitId, type === 'coils' ? 0x01 : 0x02, byteCount, responseData);
+    return createResponse(transactionId, unitId, fc, byteCount, responseData);
 }
 
 function handleReadRegisters(data, type, transactionId, unitId) {
+    const fc = type === 'holding' ? 0x03 : 0x04;
+    if (data.length < 12) {
+        return createExceptionResponse(transactionId, unitId, fc, 0x03);
+    }
+
     const startAddress = data.readUInt16BE(8);
     const quantity = data.readUInt16BE(10);
 
+    if (quantity < 1 || quantity > MAX_READ_REGISTERS) {
+        return createExceptionResponse(transactionId, unitId, fc, 0x03);
+    }
+
     // 越界检查
     if (startAddress + quantity > REGISTER_SIZE) {
-        return createExceptionResponse(transactionId, unitId, type === 'holding' ? 0x03 : 0x04, 0x02);
+        return createExceptionResponse(transactionId, unitId, fc, 0x02);
     }
 
     const values = registers[type].slice(startAddress, startAddress + quantity);
@@ -229,12 +252,20 @@ function handleReadRegisters(data, type, transactionId, unitId) {
         responseData.writeUInt16BE(val, idx * 2);
     });
 
-    return createResponse(transactionId, unitId, type === 'holding' ? 0x03 : 0x04, byteCount, responseData);
+    return createResponse(transactionId, unitId, fc, byteCount, responseData);
 }
 
 function handleWriteSingleCoil(data, transactionId, unitId) {
+    if (data.length < 12) {
+        return createExceptionResponse(transactionId, unitId, 0x05, 0x03);
+    }
+
     const address = data.readUInt16BE(8);
-    const value = data.readUInt16BE(10) === 0xFF00;
+    const rawValue = data.readUInt16BE(10);
+    if (rawValue !== 0xFF00 && rawValue !== 0x0000) {
+        return createExceptionResponse(transactionId, unitId, 0x05, 0x03);
+    }
+    const value = rawValue === 0xFF00;
 
     // 越界检查
     if (address >= REGISTER_SIZE) {
@@ -252,6 +283,10 @@ function handleWriteSingleCoil(data, transactionId, unitId) {
 }
 
 function handleWriteSingleRegister(data, transactionId, unitId) {
+    if (data.length < 12) {
+        return createExceptionResponse(transactionId, unitId, 0x06, 0x03);
+    }
+
     const address = data.readUInt16BE(8);
     const value = data.readUInt16BE(10);
 
@@ -271,9 +306,23 @@ function handleWriteSingleRegister(data, transactionId, unitId) {
 }
 
 function handleWriteMultipleCoils(data, transactionId, unitId) {
+    if (data.length < 13) {
+        return createExceptionResponse(transactionId, unitId, 0x0F, 0x03);
+    }
+
     const startAddress = data.readUInt16BE(8);
     const quantity = data.readUInt16BE(10);
     const byteCount = data.readUInt8(12);
+    const expectedByteCount = Math.ceil(quantity / 8);
+
+    if (
+        quantity < 1 ||
+        quantity > MAX_WRITE_COILS ||
+        byteCount !== expectedByteCount ||
+        data.length < 13 + byteCount
+    ) {
+        return createExceptionResponse(transactionId, unitId, 0x0F, 0x03);
+    }
 
     // 越界检查
     if (startAddress + quantity > REGISTER_SIZE) {
@@ -303,9 +352,23 @@ function handleWriteMultipleCoils(data, transactionId, unitId) {
 }
 
 function handleWriteMultipleRegisters(data, transactionId, unitId) {
+    if (data.length < 13) {
+        return createExceptionResponse(transactionId, unitId, 0x10, 0x03);
+    }
+
     const startAddress = data.readUInt16BE(8);
     const quantity = data.readUInt16BE(10);
     const byteCount = data.readUInt8(12);
+    const expectedByteCount = quantity * 2;
+
+    if (
+        quantity < 1 ||
+        quantity > MAX_WRITE_REGISTERS ||
+        byteCount !== expectedByteCount ||
+        data.length < 13 + byteCount
+    ) {
+        return createExceptionResponse(transactionId, unitId, 0x10, 0x03);
+    }
 
     // 越界检查
     if (startAddress + quantity > REGISTER_SIZE) {
@@ -473,5 +536,7 @@ module.exports = {
     setMultipleRegisters,
     setRegistersRange: setMultipleRegisters, // 兼容别名
     getAllRegisters,
-    getLogs
+    getLogs,
+    handleModbusRequest,
+    REGISTER_SIZE
 };

@@ -34,9 +34,17 @@ const registerCache = {
     input: {}
 };
 
+// Modbus 协议单帧操作上限常量
+const MAX_READ_REGISTERS = 125;
+const MAX_READ_BITS = 2000;
+const MAX_WRITE_REGISTERS = 123;
+const MAX_WRITE_COILS = 1968;
+const ALARM_THRESHOLD = 5000;
+
 // Polling interval
 let pollingInterval = null;
 let currentPollingInterval = 200;
+let isPollingTickRunning = false;
 
 // 报警去重：记录已触发报警的寄存器地址，避免重复报警
 const activeAlarms = new Set();
@@ -55,6 +63,13 @@ function getState() {
         registers: registerCache,
         pollingRanges,
         pollingInterval: currentPollingInterval
+    };
+}
+
+function getPollingConfig() {
+    return {
+        ranges: pollingRanges,
+        interval: currentPollingInterval
     };
 }
 
@@ -160,39 +175,69 @@ function startPolling() {
     if (pollingInterval) clearInterval(pollingInterval);
     console.log(`Starting polling with interval: ${currentPollingInterval}ms`);
 
-    // 设置定时器
+    // 设置定时器（带防重入保护，避免慢响应时请求堆积）
     pollingInterval = setInterval(async () => {
+        if (isPollingTickRunning) return;
         // 如果未连接或客户端未就绪，跳过
         if (!isConnected || !client) return;
 
+        isPollingTickRunning = true;
         try {
             // 遍历配置的读取范围
             for (const range of pollingRanges) {
-                // Modbus 协议限制单次最多读取 125 个寄存器 (125 * 2 bytes = 250 bytes PDU limit)
-                const count = Math.min(range.count, 125);
+                if (!isConnected || !client) break;
 
-                // 发送 Read Holding Registers (FC03) 请求
-                const holding = await client.readHoldingRegisters(range.start, count);
+                const type = range.type || 'holding';
+                const start = Math.max(0, parseInt(range.start) || 0);
+                const rawCount = Math.max(1, parseInt(range.count) || 1);
+                let count = 0;
+                let values = [];
+                let logLabel = '';
 
-                const values = holding.response.body.values;
+                if (type === 'holding') {
+                    // Modbus 协议限制单次最多读取 125 个寄存器
+                    count = Math.min(rawCount, MAX_READ_REGISTERS);
+                    const res = await client.readHoldingRegisters(start, count);
+                    values = res.response.body.values;
+                    logLabel = 'Holding';
+                } else if (type === 'input') {
+                    count = Math.min(rawCount, MAX_READ_REGISTERS);
+                    const res = await client.readInputRegisters(start, count);
+                    values = res.response.body.values;
+                    logLabel = 'Input';
+                } else if (type === 'coils') {
+                    count = Math.min(rawCount, MAX_READ_BITS);
+                    const res = await client.readCoils(start, count);
+                    values = res.response.body.valuesAsArray.slice(0, count).map(Boolean);
+                    logLabel = 'Coils';
+                } else if (type === 'discrete') {
+                    count = Math.min(rawCount, MAX_READ_BITS);
+                    const res = await client.readDiscreteInputs(start, count);
+                    values = res.response.body.valuesAsArray.slice(0, count).map(Boolean);
+                    logLabel = 'Discrete';
+                } else {
+                    continue;
+                }
 
                 // 处理返回的数据 (更新缓存 + 推送前端)
-                updateCache('holding', range.start, values);
+                updateCache(type, start, values);
 
                 // 全量录制：每次轮询都记录所有寄存器值，不论是否变化
                 if (isRecording) {
-                    recordSnapshot('holding', range.start, values);
+                    recordSnapshot(type, start, values);
                 }
 
                 // 发送流量日志到前端
                 io.emit('log', {
                     timestamp: Date.now(),
                     direction: 'RX',
-                    message: `Read Holding [${range.start}-${range.start + count - 1}]`
+                    message: `Read ${logLabel} [${start}-${start + count - 1}]`
                 });
             }
         } catch (err) {
             console.error('Polling Error:', err.message);
+        } finally {
+            isPollingTickRunning = false;
         }
     }, currentPollingInterval);
 }
@@ -206,20 +251,25 @@ function stopPolling() {
 
 function updateCache(type, startAddress, values) {
     let changed = false;
+    const isNumericRegister = type === 'holding' || type === 'input';
+
     values.forEach((val, idx) => {
         const addr = startAddress + idx;
 
-        // 报警逻辑：带去重，只在值首次超过阈值时报警，恢复后清除
-        if (val > 5000) {
-            if (!activeAlarms.has(addr)) {
-                activeAlarms.add(addr);
-                io.emit('alarm', {
-                    timestamp: Date.now(),
-                    message: `Register ${addr} value ${val} exceeds threshold 5000`
-                });
+        // 报警逻辑：仅对数值寄存器类型生效，带去重，只在值首次超过阈值时报警，恢复后清除
+        if (isNumericRegister) {
+            const alarmKey = `${type}:${addr}`;
+            if (val > ALARM_THRESHOLD) {
+                if (!activeAlarms.has(alarmKey)) {
+                    activeAlarms.add(alarmKey);
+                    io.emit('alarm', {
+                        timestamp: Date.now(),
+                        message: `Register ${type}[${addr}] value ${val} exceeds threshold ${ALARM_THRESHOLD}`
+                    });
+                }
+            } else {
+                activeAlarms.delete(alarmKey);
             }
-        } else {
-            activeAlarms.delete(addr);
         }
 
         if (registerCache[type][addr] !== val) {
@@ -444,10 +494,17 @@ function groupDataPoints(dataPoints) {
         const operations = [];
 
         for (const type in byType) {
-            // Sort by address
-            const points = byType[type].sort((a, b) => a.address - b.address);
+            // 同时间桶内相同地址去重（保留最新值）并按地址升序排列
+            const dedupMap = new Map();
+            for (const p of byType[type]) {
+                dedupMap.set(p.address, p);
+            }
+            const points = [...dedupMap.values()].sort((a, b) => a.address - b.address);
 
             if (points.length === 0) continue;
+
+            // 按 Modbus 协议单帧写入上限切分连续块 (FC16=123, FC15=1968)
+            const maxChunkSize = type === 'coils' ? MAX_WRITE_COILS : MAX_WRITE_REGISTERS;
 
             // Find contiguous blocks
             let blockStart = points[0];
@@ -457,7 +514,7 @@ function groupDataPoints(dataPoints) {
                 const p = points[i];
                 const prev = points[i - 1];
 
-                if (p.address === prev.address + 1) {
+                if (p.address === prev.address + 1 && currentBlock.length < maxChunkSize) {
                     currentBlock.push(p.value);
                 } else {
                     operations.push({
@@ -500,6 +557,8 @@ module.exports = {
     stopPlayback,
     getStatus,
     getState,
+    getPollingConfig,
     setPollingConfig,
-    setPlaybackSettings
+    setPlaybackSettings,
+    groupDataPoints
 };

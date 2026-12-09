@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const os = require('os');
 const { exec } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const modbusManager = require('./modbusManager');
@@ -12,21 +13,52 @@ const iotdbManager = require('./iotdbManager');
 const plcSimulator = require('./plcSimulator');
 const writeTaskManager = require('./writeTaskManager');
 
+const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const LOCALHOST_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
-        origin: "*",
+        origin: CORS_ORIGIN,
         methods: ["GET", "POST"]
     }
 });
 
-app.use(cors());
+app.use(cors({ origin: CORS_ORIGIN }));
 app.use(express.json());
 
-// Serve static frontend files
-const frontendPath = path.join(__dirname, '../frontend');
-if (fs.existsSync(frontendPath)) {
+// 解析前端构建产物目录：优先 ../frontend/dist，其次已打包的 ../frontend（排除开发源码目录）
+function resolveFrontendStaticDir(baseDir = __dirname) {
+    const devDistDir = path.join(baseDir, '../frontend/dist');
+    if (fs.existsSync(path.join(devDistDir, 'index.html'))) {
+        return devDistDir;
+    }
+
+    const packagedDir = path.join(baseDir, '../frontend');
+    const isDevSourceDir = fs.existsSync(path.join(packagedDir, 'package.json'));
+    if (!isDevSourceDir && fs.existsSync(path.join(packagedDir, 'index.html'))) {
+        return packagedDir;
+    }
+
+    return null;
+}
+
+// 限制系统级提权网络配置接口仅允许本机回环调用
+function requireLocalhost(req, res, next) {
+    const remoteAddress = req.socket?.remoteAddress || '';
+    if (!LOCALHOST_ADDRESSES.has(remoteAddress)) {
+        return res.status(403).json({
+            success: false,
+            error: 'Forbidden: network configuration endpoints are restricted to localhost'
+        });
+    }
+    next();
+}
+
+// Serve static frontend build files
+const frontendPath = resolveFrontendStaticDir();
+if (frontendPath) {
     console.log('Serving frontend from:', frontendPath);
     app.use(express.static(frontendPath));
 }
@@ -80,7 +112,7 @@ app.post('/api/modbus/write', async (req, res) => {
 });
 
 app.get('/api/modbus/config', (req, res) => {
-    res.json({ ranges: [], interval: 200 });
+    res.json(modbusManager.getPollingConfig());
 });
 
 // POST /api/modbus/config 和 /api/config/polling 统一指向同一处理函数
@@ -295,7 +327,7 @@ app.get('/api/network/interfaces', (req, res) => {
     }
 });
 
-app.post('/api/network/add-ip', (req, res) => {
+app.post('/api/network/add-ip', requireLocalhost, (req, res) => {
     const { interfaceName, ip, mask = '255.255.255.0' } = req.body;
 
     if (!interfaceName || !ip) {
@@ -321,7 +353,7 @@ app.post('/api/network/add-ip', (req, res) => {
     });
 });
 
-app.post('/api/network/remove-ip', (req, res) => {
+app.post('/api/network/remove-ip', requireLocalhost, (req, res) => {
     const { interfaceName, ip } = req.body;
 
     if (!interfaceName || !ip) {
@@ -372,7 +404,7 @@ app.get('/api/network/loopback/status', (req, res) => {
     });
 });
 
-app.post('/api/network/loopback/install', (req, res) => {
+app.post('/api/network/loopback/install', requireLocalhost, (req, res) => {
     const scriptPath = path.join(__dirname, '../scripts/install_loopback.ps1');
 
     // Manual instructions as fallback
@@ -410,7 +442,7 @@ app.post('/api/network/loopback/install', (req, res) => {
     });
 });
 
-app.post('/api/network/loopback/add-ip', (req, res) => {
+app.post('/api/network/loopback/add-ip', requireLocalhost, (req, res) => {
     const { ip, mask = '255.255.255.0' } = req.body;
 
     if (!ip) {
@@ -434,14 +466,22 @@ app.post('/api/network/loopback/add-ip', (req, res) => {
         }
 
         const cleanAdapterName = adapterName.trim();
+        if (!validateInterfaceName(cleanAdapterName)) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid Loopback adapter name detected'
+            });
+        }
         console.log('Found Loopback adapter:', cleanAdapterName);
 
-        const scriptPath = path.join(process.env.TEMP || 'C:\\Windows\\Temp', 'add_ip_temp.ps1');
-        const scriptContent = `netsh interface ip add address "${cleanAdapterName}" ${ip} ${mask}\npause`;
+        const tempFileName = `add_ip_${crypto.randomUUID()}.ps1`;
+        const scriptPath = path.join(os.tmpdir(), tempFileName);
+        const scriptContent = `netsh interface ip add address "${cleanAdapterName}" ${ip} ${mask}\n`;
 
         fs.writeFileSync(scriptPath, scriptContent, 'utf8');
 
-        const addCmd = `powershell -Command "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File ${scriptPath}'"`;
+        const escapedScriptPath = scriptPath.replace(/\\/g, '\\\\');
+        const addCmd = `powershell -Command "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-ExecutionPolicy Bypass -File \\"${escapedScriptPath}\\"'"`;
 
         exec(addCmd, { encoding: 'utf8' }, (addError, stdout, stderr) => {
             try { fs.unlinkSync(scriptPath); } catch (e) { }
@@ -663,7 +703,17 @@ io.on('connection', (socket) => {
     });
 });
 
-// Start Server
-server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-});
+// Start Server when executed directly
+if (require.main === module) {
+    server.listen(PORT, () => {
+        console.log(`Server running on http://localhost:${PORT}`);
+    });
+}
+
+module.exports = {
+    app,
+    server,
+    io,
+    requireLocalhost,
+    resolveFrontendStaticDir
+};
